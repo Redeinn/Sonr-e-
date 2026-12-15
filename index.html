@@ -6,8 +6,8 @@
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020306;color:#f8dce5;font-family:monospace;-webkit-tap-highlight-color:transparent}
 #scene{position:fixed;inset:0;width:100%;height:100%;display:block}
-#overlay{position:fixed;inset:0;z-index:2;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse,rgba(12,8,15,.18),rgba(0,0,0,.7));transition:opacity 1.2s,visibility 1.2s;cursor:pointer}
-#overlay.hidden{opacity:0;visibility:hidden;pointer-events:none}#hint{padding:13px 21px;border:1px solid #d98aa65c;border-radius:30px;background:#140812a8;color:#f5c7d6;letter-spacing:.13em;font-size:12px;box-shadow:0 0 24px #c53c681f;animation:breathe 2.3s infinite}
+#overlay{position:fixed;inset:0;z-index:2;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse,rgba(12,8,15,.18),rgba(0,0,0,.7));transition:opacity .7s,visibility .7s;cursor:pointer}
+#overlay.hidden{opacity:0;visibility:hidden;pointer-events:none}#hint{padding:13px 21px;border:1px solid #d98aa65c;border-radius:30px;background:#140812a8;color:#f5c7d6;letter-spacing:.13em;font-size:12px;box-shadow:0 0 24px #c53c681f;animation:breathe 2s infinite}
 @keyframes breathe{50%{opacity:1;transform:scale(1.04)}0%,100%{opacity:.7;transform:scale(1)}}
 </style></head><body>
 <canvas id="scene" aria-label="Ramo de tulipanes turquesa con envoltorio estrecho hecho con diminutos caracteres"></canvas>
@@ -16,10 +16,10 @@
 <script>
 (()=>{'use strict';
 const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d',{alpha:false}),overlay=document.getElementById('overlay'),bgm=document.getElementById('bgm');
-let W=0,H=0,DPR=1,started=false,t=0,last=performance.now(),audio=null,timer=null;
+let W=0,H=0,DPR=1,started=false,t=0,last=performance.now(),audioCtx=null,gainNode=null,mediaSource=null;
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let x=Math.imul(seed^seed>>>15,1|seed);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
 const rand=rng(12052026);
-function resize(){DPR=Math.min(devicePixelRatio||1,1.75);W=innerWidth;H=innerHeight;canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
+function resize(){DPR=Math.min(devicePixelRatio||1,1.35);W=innerWidth;H=innerHeight;canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
 addEventListener('resize',resize,{passive:true});resize();
 const clamp=x=>Math.max(0,Math.min(1,x));
 function ease(a,b,x){let q=clamp((x-a)/(b-a));return q*q*(3-2*q)}
@@ -35,44 +35,45 @@ const palettes=[
  {d:[12,76,80],m:[28,184,174],l:[178,252,232]},
  {d:[7,58,76],m:[22,152,194],l:[144,236,252]}
 ];
+// Aparición rápida escalonada para que el ramo cargue ágil en celular
 const tulips=[
- {x:-0.2639,y:-0.265,z:-.02,r:.17,p:0,a:.4,at:3.4},
- {x:-0.1319,y:-0.325,z:.02,r:.175,p:3,a:1.4,at:3.5},
- {x:0,y:-0.345,z:.04,r:.18,p:1,a:2.3,at:3.6},
- {x:0.1319,y:-0.325,z:.02,r:.175,p:2,a:3.2,at:3.7},
- {x:0.2639,y:-0.265,z:-.02,r:.17,p:0,a:1.1,at:3.8},
- {x:-0.3094,y:-0.115,z:.04,r:.17,p:1,a:2.4,at:3.9},
- {x:-0.1865,y:-0.145,z:.09,r:.18,p:2,a:1.2,at:4.0},
- {x:-0.0637,y:-0.175,z:.12,r:.18,p:3,a:.6,at:4.1},
- {x:0.0637,y:-0.175,z:.12,r:.18,p:0,a:2.8,at:4.2},
- {x:0.1865,y:-0.145,z:.08,r:.18,p:4,a:1.9,at:4.3},
- {x:0.3094,y:-0.115,z:.02,r:.17,p:2,a:2.2,at:4.4},
- {x:-0.2639,y:0.01,z:.09,r:.17,p:4,a:.9,at:4.5},
- {x:-0.1319,y:-0.015,z:.14,r:.18,p:1,a:2.4,at:4.6},
- {x:0,y:-0.035,z:.16,r:.18,p:2,a:1.7,at:4.7},
- {x:0.1319,y:-0.015,z:.13,r:.18,p:3,a:.3,at:4.8},
- {x:0.2639,y:0.01,z:.07,r:.17,p:0,a:2.1,at:4.9}
+ {x:-0.2639,y:-0.265,z:-.02,r:.17,p:0,a:.4,at:.25},
+ {x:-0.1319,y:-0.325,z:.02,r:.175,p:3,a:1.4,at:.31},
+ {x:0,y:-0.345,z:.04,r:.18,p:1,a:2.3,at:.37},
+ {x:0.1319,y:-0.325,z:.02,r:.175,p:2,a:3.2,at:.43},
+ {x:0.2639,y:-0.265,z:-.02,r:.17,p:0,a:1.1,at:.49},
+ {x:-0.3094,y:-0.115,z:.04,r:.17,p:1,a:2.4,at:.55},
+ {x:-0.1865,y:-0.145,z:.09,r:.18,p:2,a:1.2,at:.61},
+ {x:-0.0637,y:-0.175,z:.12,r:.18,p:3,a:.6,at:.67},
+ {x:0.0637,y:-0.175,z:.12,r:.18,p:0,a:2.8,at:.73},
+ {x:0.1865,y:-0.145,z:.08,r:.18,p:4,a:1.9,at:.79},
+ {x:0.3094,y:-0.115,z:.02,r:.17,p:2,a:2.2,at:.85},
+ {x:-0.2639,y:0.01,z:.09,r:.17,p:4,a:.9,at:.91},
+ {x:-0.1319,y:-0.015,z:.14,r:.18,p:1,a:2.4,at:.97},
+ {x:0,y:-0.035,z:.16,r:.18,p:2,a:1.7,at:1.03},
+ {x:0.1319,y:-0.015,z:.13,r:.18,p:3,a:.3,at:1.09},
+ {x:0.2639,y:0.01,z:.07,r:.17,p:0,a:2.1,at:1.15}
 ];
-const stars=Array.from({length:180},()=>({x:rand(),y:rand(),p:rand()*6.28,s:.6+rand()*1.8}));
-const sparks=Array.from({length:32},()=>({x:(rand()-.5)*1.25,y:-.65+rand()*1.3,z:(rand()-.5)*.12,p:rand()*6.28,s:1+rand()*2.5}));
-const dew=Array.from({length:18},()=>({x:(rand()-.5)*.9,y:-.48+rand()*.62,z:.2+rand()*.06,p:rand()*6.28}));
+const stars=Array.from({length:120},()=>({x:rand(),y:rand(),p:rand()*6.28,s:.8+rand()*2}));
+const sparks=Array.from({length:24},()=>({x:(rand()-.5)*1.25,y:-.65+rand()*1.3,z:(rand()-.5)*.12,p:rand()*6.28,s:1.2+rand()*2.5}));
+const dew=Array.from({length:14},()=>({x:(rand()-.5)*.9,y:-.48+rand()*.62,z:.2+rand()*.06,p:rand()*6.28}));
 
 function projector(time){
- const font=Math.max(2.2,Math.min(3.1,Math.min(W,H)/185));
- const cw=font*.64,ch=font*1.12,scale=Math.min(W*.78,H*.59),cx=W*.5,cy=H*.445;
+ const font=Math.max(2.3,Math.min(3.1,Math.min(W,H)/175));
+ const cw=font*.65,ch=font*1.14,scale=Math.min(W*.76,H*.57),cx=W*.5,cy=H*.445;
  ctx.font=`${font}px "Courier New",monospace`;ctx.textAlign='center';ctx.textBaseline='middle';
  const cells=new Map(),focal=2.7,camera=3.05;
- function emit(x,y,z,g,col,bias=0,wind=0){if(wind)x+=Math.sin(time*1.35+y*2.1)*wind;let zc=camera-z-bias;if(zc<.5)return;let inv=focal/zc,sx=cx+x*inv*scale,sy=cy+y*inv*scale;if(sx< -cw||sx>W+cw||sy< -ch||sy>H+ch)return;
+ function emit(x,y,z,g,col,bias=0,wind=0){if(wind)x+=Math.sin(time*2.2+y*2.4)*wind;let zc=camera-z-bias;if(zc<.5)return;let inv=focal/zc,sx=cx+x*inv*scale,sy=cy+y*inv*scale;if(sx< -cw||sx>W+cw||sy< -ch||sy>H+ch)return;
  let gx=Math.floor(sx/cw)*cw+cw*.5,gy=Math.floor(sy/ch)*ch+ch*.5,key=Math.round(gx/cw)+','+Math.round(gy/ch),old=cells.get(key);
  if(!old||zc<old.zc)cells.set(key,{x:gx,y:gy,z:zc,g,c:col});}
  return{emit,cells,font,cw,ch,scale,cx,cy};
 }
-function starsDraw(now){ctx.save();ctx.font='5px monospace';ctx.textAlign='center';for(const s of stars){let a=.12+.62*(.5+.5*Math.sin(now*.001*s.s+s.p));ctx.fillStyle=`rgba(190,201,230,${a})`;ctx.fillText(a>.65?'*':'.',Math.floor(s.x*W/4)*4,Math.floor(s.y*H/4)*4)}ctx.restore()}
+function starsDraw(now){ctx.save();ctx.font='5px monospace';ctx.textAlign='center';for(const s of stars){let a=.15+.65*(.5+.5*Math.sin(now*.0015*s.s+s.p));ctx.fillStyle=`rgba(190,201,230,${a})`;ctx.fillText(a>.65?'*':'.',Math.floor(s.x*W/4)*4,Math.floor(s.y*H/4)*4)}ctx.restore()}
 
 function isOverlappingTulip(x,y,time){
  for(let k=0;k<tulips.length;k++){
   let F=tulips[k];
-  let b=ease(F.at,F.at+1.3,time);
+  let b=ease(F.at,F.at+.75,time);
   if(b<.06)continue;
   let fr=F.r*(.22+.78*b);
   let fx=F.x*.76,fy=F.y-fr*.06;
@@ -86,7 +87,7 @@ function isBlockedByTulip(x,y,z,ownerIdx,time){
  for(let k=0;k<tulips.length;k++){
   if(k===ownerIdx)continue;
   let F=tulips[k];
-  let b=ease(F.at,F.at+1.3,time);
+  let b=ease(F.at,F.at+.75,time);
   if(b<.08)continue;
   let fr=F.r*(.22+.78*b);
   let fx=F.x*.76,fy=F.y-fr*.08;
@@ -99,15 +100,15 @@ function isBlockedByTulip(x,y,z,ownerIdx,time){
 function drawFlowerStems(P,time){
  for(let i=0;i<tulips.length;i++){
   let R=tulips[i];
-  let bloom=ease(R.at,R.at+1.3,time);
+  let bloom=ease(R.at,R.at+.75,time);
   if(bloom<.05)continue;
   let r=R.r*(.22+.78*bloom);
   let sx=R.x*.76,sy=R.y+r*.12,sz=R.z-.015;
   if(sy>=PAPER_TOP)continue;
   let targetY=PAPER_TOP+.015;
   let targetX=sx*.82;
-  let grow=ease(R.at+.12,R.at+.95,time);
-  let steps=18;
+  let grow=ease(R.at+.05,R.at+.55,time);
+  let steps=14;
   for(let j=1;j<=steps;j++){
    let q=j/steps;
    if(q>grow)break;
@@ -118,7 +119,7 @@ function drawFlowerStems(P,time){
    let shade=.55+.45*(1-q*.35);
    let col=[Math.round(24*shade),Math.round(134*shade),Math.round(58*shade)];
    let glyph=j%4===0?'+':(j%2===0?':':'|');
-   P.emit(x,y,z,glyph,rgb(col),.006,.010);
+   P.emit(x,y,z,glyph,rgb(col),.006,.014);
   }
  }
 }
@@ -126,8 +127,8 @@ function drawFlowerStems(P,time){
 function drawBasePetals(P,time){
  for(let i=0;i<tulips.length;i++){
   let R=tulips[i];
-  let bloom=ease(R.at,R.at+1.3,time);
-  if(bloom<.15)continue;
+  let bloom=ease(R.at,R.at+.75,time);
+  if(bloom<.12)continue;
   let r=R.r*(.22+.78*bloom);
   let sx=R.x*.76,sy=R.y+r*.12;
   if(sy>=PAPER_TOP)continue;
@@ -136,11 +137,11 @@ function drawBasePetals(P,time){
   let bx=sx*.25+targetX*.75;
   let by=sy*.22+targetY*.78;
   let pal=palettes[R.p];
-  let miniR=r*.24*ease(R.at+.2,R.at+1.0,time);
+  let miniR=r*.24*ease(R.at+.1,R.at+.6,time);
   if(miniR<.004)continue;
   for(let side of [-1,1]){
-   for(let ui=0;ui<=6;ui++){
-    let u=ui/6;
+   for(let ui=0;ui<=5;ui++){
+    let u=ui/5;
     let w=miniR*.42*Math.sin(Math.PI*u);
     let len=miniR*.75*u;
     for(let vi=-2;vi<=2;vi++){
@@ -152,7 +153,7 @@ function drawBasePetals(P,time){
      if(isOverlappingTulip(px,py,time))continue;
      let col=mix(pal.m,pal.l,.45+.35*u);
      let g=Math.abs(v)>.75?(side*v>0?'\\':'/'):(u>.8?'~':':');
-     P.emit(px,py,pz,g,rgb(col),.02,.010);
+     P.emit(px,py,pz,g,rgb(col),.02,.014);
     }
    }
   }
@@ -160,25 +161,25 @@ function drawBasePetals(P,time){
 }
 
 function drawTulip(P,R,time){
- let bloom=ease(R.at,R.at+1.3,time);if(bloom<.008)return;
+ let bloom=ease(R.at,R.at+.75,time);if(bloom<.008)return;
  let r=R.r*(.22+.78*bloom),pal=palettes[R.p];
- let flash=Math.max(0,1-Math.abs(bloom-.78)/.17);flash*=flash;
- for(let i=0;i<28;i++){
-  let q=i/27,a=R.a+q*Math.PI*2,rr=r*(.035+.075*q)*(1-.42*bloom);
+ let flash=Math.max(0,1-Math.abs(bloom-.78)/.18);flash*=flash;
+ for(let i=0;i<22;i++){
+  let q=i/21,a=R.a+q*Math.PI*2,rr=r*(.035+.075*q)*(1-.42*bloom);
   let c=mix(pal.d,pal.m,.35+q*.25);if(flash>.02)c=mix(c,[255,255,247],flash*.98);
   P.emit(R.x*.76+Math.cos(a)*rr,R.y-r*.12+Math.sin(a)*rr*.45,R.z+.17+q*.008,i%3?'%':'@',rgb(c),.085);
  }
  for(let k=0;k<6;k++){
   let ang=R.a+k*Math.PI/3;
   let ox=Math.cos(ang),oz=Math.sin(ang),sx=-oz,sz=ox;
-  for(let ui=0;ui<=18;ui++){
-   let u=ui/18;
+  for(let ui=0;ui<=14;ui++){
+   let u=ui/14;
    let profile=Math.pow(Math.sin(Math.PI*(.08+.84*u)),.72);
    let halfW=r*.235*profile;
    let reach=r*(.10+.19*Math.sin(u*Math.PI*.72));
    let lift=r*(.12+.66*u);
-   for(let vi=-6;vi<=6;vi++){
-    let v=vi/6;
+   for(let vi=-5;vi<=5;vi++){
+    let v=vi/5;
     let lateral=v*halfW;
     let x=R.x*.76+ox*reach+sx*lateral;
     let y=R.y+ r*.16-lift + r*.10*v*v*Math.sin(u*Math.PI);
@@ -193,20 +194,20 @@ function drawTulip(P,R,time){
     if(u>.90&&Math.abs(v)<.78)glyph=Math.abs(v)<.25?'~':(v>0?')':'(');
     else if(Math.abs(v)>.85&&u>.30)glyph=v>0?'\\':'/';
     else glyph=FILL[Math.min(FILL.length-1,Math.floor(light*(FILL.length-1)))];
-    P.emit(x,y,z,glyph,rgb(col),.055,.014);
+    P.emit(x,y,z,glyph,rgb(col),.055,.018);
    }
   }
  }
- for(let j=0;j<=9;j++){
-  let q=j/9;let c=mix(pal.d,pal.m,.25+q*.35);if(flash>.02)c=mix(c,[255,255,247],flash*.9);
+ for(let j=0;j<=7;j++){
+  let q=j/7;let c=mix(pal.d,pal.m,.25+q*.35);if(flash>.02)c=mix(c,[255,255,247],flash*.9);
   P.emit(R.x*.76,R.y+r*.10-r*.43*q,R.z+.245,'|',rgb(c),.11);
  }
 }
 
 function drawPaper(P,time){
- let pr=ease(.3,2.2,time);if(pr<=0)return;
+ let pr=ease(.05,.8,time);if(pr<=0)return;
  const paperDark=[74,86,98],paperMid=[134,146,160],paperEdge=[188,200,214],ribbonCol=[165,214,224];
- let top=PAPER_TOP,bot=.63,rows=38,cols=56;
+ let top=PAPER_TOP,bot=.63,rows=32,cols=46;
  for(let i=0;i<=rows;i++){
   let v=i/rows;if(v>pr)break;
   let y=top+(bot-top)*v;
@@ -223,60 +224,75 @@ function drawPaper(P,time){
    let glyph;
    if(i===0){col=paperEdge;glyph='-'}
    else if(i===rows){col=paperEdge;glyph='='}
-   else if(Math.abs(u)>.955){col=paperEdge;glyph=u>0?'\\':'/'}
+   else if(Math.abs(u)>.95){col=paperEdge;glyph=u>0?'\\':'/'}
    else if(isRibbon){glyph=(Math.abs(v-.56)<.015?'=':'+')}
    else glyph=PAPER_FILL[Math.min(9,Math.max(2,Math.floor(shade*9)))];
-   P.emit(x,y,z,glyph,rgb(col),.025,.010);
+   P.emit(x,y,z,glyph,rgb(col),.025,.014);
   }
  }
  for(let side of [-1,1]){
-  for(let i=0;i<=26;i++){
-   let u=i/26;if(u>pr)break;
-   for(let j=0;j<=14;j++){
-    let v=j/14;
+  for(let i=0;i<=20;i++){
+   let u=i/20;if(u>pr)break;
+   for(let j=0;j<=12;j++){
+    let v=j/12;
     let x=side*(.085+.215*u)*(1-.34*v);
     let y=.025+.36*u+.15*v;
     let z=.09+.02*(1-v)+.02*Math.sin(u*Math.PI);
     if(x*side>.36)continue;
-    let flapBorder=(j===0||j===14||i===26);
+    let flapBorder=(j===0||j===12||i===20);
     let shade=clamp(.32+.30*(1-v*.5)+.12*Math.sin(u*Math.PI));
     let col=flapBorder?paperEdge:mix(paperDark,paperMid,shade);
-    let g=flapBorder?(j===0?(side>0?'\\':'/'):(j===14?(side>0?'/':'\\'):'-')):(j%3===0?'+':(j%2===0?':':'.'));
-    P.emit(x,y,z,g,rgb(col),.035,.010);
+    let g=flapBorder?(j===0?(side>0?'\\':'/'):(j===12?(side>0?'/':'\\'):'-')):(j%3===0?'+':(j%2===0?':':'.'));
+    P.emit(x,y,z,g,rgb(col),.035,.014);
    }
   }
  }
- for(let j=-24;j<=24;j++){
-  let u=j/24,x=u*.055,y=.635,z=.11;
+ for(let j=-20;j<=20;j++){
+  let u=j/20,x=u*.055,y=.635,z=.11;
   P.emit(x,y,z,j%2===0?'=':'-',rgb(paperEdge),.04);
  }
 }
 
-function drawExtras(P,time){for(const s of sparks){let pulse=Math.max(0,Math.sin((time+s.p)*s.s));if(pulse>.55)P.emit(s.x,s.y,s.z,pulse>.9?'*':'.',`rgba(255,225,164,${pulse*.85})`,-.08)}for(const d of dew){let pulse=.25+.75*(.5+.5*Math.sin(time*1.8+d.p));if(time>3&&time<11)P.emit(d.x,d.y,d.z,'·',`rgba(210,239,255,${pulse*.8})`,-.09)}}
+function drawExtras(P,time){for(const s of sparks){let pulse=Math.max(0,Math.sin((time+s.p)*s.s));if(pulse>.55)P.emit(s.x,s.y,s.z,pulse>.9?'*':'.',`rgba(255,225,164,${pulse*.85})`,-.08)}for(const d of dew){let pulse=.25+.75*(.5+.5*Math.sin(time*2.2+d.p));if(time>1&&time<10)P.emit(d.x,d.y,d.z,'·',`rgba(210,239,255,${pulse*.8})`,-.09)}}
 
-function softMusic(){let AC=window.AudioContext||window.webkitAudioContext;if(!AC||audio)return;try{audio=new AC();let notes=[293.66,349.23,440,392,349.23,329.63,293.66,220],i=0;function note(){if(!started||!audio)return;let o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=notes[i++%notes.length];g.gain.setValueAtTime(.0001,audio.currentTime);g.gain.exponentialRampToValueAtTime(.022,audio.currentTime+.08);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.9);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.95)}note();timer=setInterval(note,520)}catch(e){}}
+function boostAudio(){
+ let AC=window.AudioContext||window.webkitAudioContext;
+ if(!AC||audioCtx)return;
+ try{
+  audioCtx=new AC();
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  mediaSource=audioCtx.createMediaElementSource(bgm);
+  gainNode=audioCtx.createGain();
+  gainNode.gain.value=1.8;
+  mediaSource.connect(gainNode);
+  gainNode.connect(audioCtx.destination);
+ }catch(e){}
+}
 
 function activate(){
  if(started)return;
  started=true;
  overlay.classList.add('hidden');
  bgm.playbackRate=1.0;
- bgm.volume=.42;
+ bgm.defaultPlaybackRate=1.0;
+ bgm.preservesPitch=true;
+ bgm.volume=1.0;
+ boostAudio();
  let p=bgm.play();
  if(p&&typeof p.catch==='function'){
-  p.catch(()=>{setTimeout(()=>{if(started&&bgm.paused)softMusic()},1200)});
+  p.catch(()=>{bgm.load();bgm.play().catch(()=>{})});
  }
 }
 overlay.addEventListener('pointerdown',activate,{once:true});
 
 let lastFrame=0;
 function render(now){
- if(now-lastFrame<36){requestAnimationFrame(render);return}
+ if(now-lastFrame<33){requestAnimationFrame(render);return}
  lastFrame=now;
  let dt=Math.min((now-last)/1000,.05);
  last=now;
  if(started)t+=dt;else t=0;
- if(started){ctx.fillStyle='rgba(2,3,6,.26)';ctx.fillRect(0,0,W,H)}else{ctx.fillStyle='#020306';ctx.fillRect(0,0,W,H)}
+ if(started){ctx.fillStyle='rgba(2,3,6,.28)';ctx.fillRect(0,0,W,H)}else{ctx.fillStyle='#020306';ctx.fillRect(0,0,W,H)}
  starsDraw(now);
  let P=projector(t);
  drawPaper(P,t);
@@ -289,6 +305,6 @@ function render(now){
  requestAnimationFrame(render);
 }
 requestAnimationFrame(render);
-addEventListener('pagehide',()=>{if(timer)clearInterval(timer);if(audio)audio.close().catch(()=>{})});
+addEventListener('pagehide',()=>{if(audioCtx)audioCtx.close().catch(()=>{})});
 })();
 </script></body></html>
