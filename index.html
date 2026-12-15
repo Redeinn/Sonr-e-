@@ -12,11 +12,11 @@
 </style></head><body>
 <canvas id="scene" aria-label="Ramo de tulipanes turquesa con envoltorio estrecho hecho con diminutos caracteres"></canvas>
 <div id="overlay"><div id="hint">TOCA LA PANTALLA ✨</div></div>
-<audio id="bgm" src="musica.mp3" loop preload="auto"></audio>
+<audio id="bgm" src="musica.mp3" loop preload="auto" playsinline></audio>
 <script>
 (()=>{'use strict';
 const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d',{alpha:false}),overlay=document.getElementById('overlay'),bgm=document.getElementById('bgm');
-let W=0,H=0,DPR=1,started=false,t=0,last=performance.now(),audioCtx=null,gainNode=null,mediaSource=null;
+let W=0,H=0,DPR=1,started=false,t=0,last=performance.now(),wakeLock=null;
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let x=Math.imul(seed^seed>>>15,1|seed);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
 const rand=rng(12052026);
 function resize(){DPR=Math.min(devicePixelRatio||1,1.35);W=innerWidth;H=innerHeight;canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
@@ -29,13 +29,12 @@ const FILL=' .,:;irsXA253hMHGS#9B&@';
 const PAPER_FILL=' .,:;+*#%#&@';
 const PAPER_TOP=.055;
 const palettes=[
- {d:[5,58,66],m:[14,158,172],l:[132,248,236]},
- {d:[4,66,78],m:[12,176,194],l:[156,252,242]},
- {d:[3,48,62],m:[10,138,168],l:[112,226,240]},
- {d:[12,76,80],m:[28,184,174],l:[178,252,232]},
- {d:[7,58,76],m:[22,152,194],l:[144,236,252]}
+ {d:[12,126,142],m:[36,224,240],l:[195,255,250]},
+ {d:[10,136,156],m:[32,232,248],l:[205,255,250]},
+ {d:[10,104,132],m:[28,202,234],l:[178,250,255]},
+ {d:[24,146,150],m:[56,238,224],l:[215,255,248]},
+ {d:[14,124,152],m:[48,214,248],l:[196,252,255]}
 ];
-// Aparición rápida escalonada para que el ramo cargue ágil en celular
 const tulips=[
  {x:-0.2639,y:-0.265,z:-.02,r:.17,p:0,a:.4,at:.25},
  {x:-0.1319,y:-0.325,z:.02,r:.175,p:3,a:1.4,at:.31},
@@ -56,10 +55,10 @@ const tulips=[
 ];
 const stars=Array.from({length:120},()=>({x:rand(),y:rand(),p:rand()*6.28,s:.8+rand()*2}));
 const sparks=Array.from({length:24},()=>({x:(rand()-.5)*1.25,y:-.65+rand()*1.3,z:(rand()-.5)*.12,p:rand()*6.28,s:1.2+rand()*2.5}));
-const dew=Array.from({length:14},()=>({x:(rand()-.5)*.9,y:-.48+rand()*.62,z:.2+rand()*.06,p:rand()*6.28}));
+const dew=Array.from({length:14},()=>({x:(rand()-.5)*.9,y:-.48+rand()*1.62,z:.2+rand()*.06,p:rand()*6.28}));
 
 function projector(time){
- const font=Math.max(2.3,Math.min(3.1,Math.min(W,H)/175));
+ const font=Math.max(2.4,Math.min(3.2,Math.min(W,H)/170));
  const cw=font*.65,ch=font*1.14,scale=Math.min(W*.76,H*.57),cx=W*.5,cy=H*.445;
  ctx.font=`${font}px "Courier New",monospace`;ctx.textAlign='center';ctx.textBaseline='middle';
  const cells=new Map(),focal=2.7,camera=3.05;
@@ -68,7 +67,7 @@ function projector(time){
  if(!old||zc<old.zc)cells.set(key,{x:gx,y:gy,z:zc,g,c:col});}
  return{emit,cells,font,cw,ch,scale,cx,cy};
 }
-function starsDraw(now){ctx.save();ctx.font='5px monospace';ctx.textAlign='center';for(const s of stars){let a=.15+.65*(.5+.5*Math.sin(now*.0015*s.s+s.p));ctx.fillStyle=`rgba(190,201,230,${a})`;ctx.fillText(a>.65?'*':'.',Math.floor(s.x*W/4)*4,Math.floor(s.y*H/4)*4)}ctx.restore()}
+function starsDraw(now){ctx.save();ctx.font='5px monospace';ctx.textAlign='center';for(const s of stars){let a=.25+.7*(.5+.5*Math.sin(now*.0015*s.s+s.p));ctx.fillStyle=`rgba(225,235,255,${a})`;ctx.fillText(a>.65?'*':'.',Math.floor(s.x*W/4)*4,Math.floor(s.y*H/4)*4)}ctx.restore()}
 
 function isOverlappingTulip(x,y,time){
  for(let k=0;k<tulips.length;k++){
@@ -116,8 +115,8 @@ function drawFlowerStems(P,time){
    let y=sy*(1-q)+targetY*q;
    let z=sz*(1-q*.4);
    if(isBlockedByTulip(x,y,z,i,time))break;
-   let shade=.55+.45*(1-q*.35);
-   let col=[Math.round(24*shade),Math.round(134*shade),Math.round(58*shade)];
+   let shade=.72+.28*(1-q*.35);
+   let col=[Math.round(48*shade),Math.round(205*shade),Math.round(104*shade)];
    let glyph=j%4===0?'+':(j%2===0?':':'|');
    P.emit(x,y,z,glyph,rgb(col),.006,.014);
   }
@@ -151,7 +150,7 @@ function drawBasePetals(P,time){
      let pz=R.z-.01;
      if(py>=PAPER_TOP+.02)continue;
      if(isOverlappingTulip(px,py,time))continue;
-     let col=mix(pal.m,pal.l,.45+.35*u);
+     let col=mix(pal.m,pal.l,.55+.35*u);
      let g=Math.abs(v)>.75?(side*v>0?'\\':'/'):(u>.8?'~':':');
      P.emit(px,py,pz,g,rgb(col),.02,.014);
     }
@@ -166,7 +165,7 @@ function drawTulip(P,R,time){
  let flash=Math.max(0,1-Math.abs(bloom-.78)/.18);flash*=flash;
  for(let i=0;i<22;i++){
   let q=i/21,a=R.a+q*Math.PI*2,rr=r*(.035+.075*q)*(1-.42*bloom);
-  let c=mix(pal.d,pal.m,.35+q*.25);if(flash>.02)c=mix(c,[255,255,247],flash*.98);
+  let c=mix(pal.d,pal.m,.45+q*.25);if(flash>.02)c=mix(c,[255,255,247],flash*.98);
   P.emit(R.x*.76+Math.cos(a)*rr,R.y-r*.12+Math.sin(a)*rr*.45,R.z+.17+q*.008,i%3?'%':'@',rgb(c),.085);
  }
  for(let k=0;k<6;k++){
@@ -185,10 +184,10 @@ function drawTulip(P,R,time){
     let y=R.y+ r*.16-lift + r*.10*v*v*Math.sin(u*Math.PI);
     let z=R.z+oz*reach+sz*lateral*.72+.035*(1-v*v);
     let face=1-Math.abs(v),edge=Math.abs(v)>.85?.20:0;
-    let light=clamp(.38+.25*Math.cos(ang-4.0)+.26*face+.14*Math.sin(u*Math.PI)+edge);
+    let light=clamp(.48+.25*Math.cos(ang-4.0)+.26*face+.14*Math.sin(u*Math.PI)+edge);
     let col=light<.49?mix(pal.d,pal.m,light/.49):mix(pal.m,pal.l,(light-.49)/.51);
-    let shade=u<.16?.72+.28*u/.16:1;
-    col=col.map(c=>Math.round(c*shade));
+    let shade=u<.16?.85+.15*u/.16:1;
+    col=col.map(c=>Math.min(255,Math.round(c*shade)));
     if(flash>.02)col=mix(col,[255,255,250],flash*.96);
     let glyph;
     if(u>.90&&Math.abs(v)<.78)glyph=Math.abs(v)<.25?'~':(v>0?')':'(');
@@ -199,14 +198,14 @@ function drawTulip(P,R,time){
   }
  }
  for(let j=0;j<=7;j++){
-  let q=j/7;let c=mix(pal.d,pal.m,.25+q*.35);if(flash>.02)c=mix(c,[255,255,247],flash*.9);
+  let q=j/7;let c=mix(pal.d,pal.m,.35+q*.35);if(flash>.02)c=mix(c,[255,255,247],flash*.9);
   P.emit(R.x*.76,R.y+r*.10-r*.43*q,R.z+.245,'|',rgb(c),.11);
  }
 }
 
 function drawPaper(P,time){
  let pr=ease(.05,.8,time);if(pr<=0)return;
- const paperDark=[74,86,98],paperMid=[134,146,160],paperEdge=[188,200,214],ribbonCol=[165,214,224];
+ const paperDark=[130,144,160],paperMid=[192,204,218],paperEdge=[238,244,252],ribbonCol=[202,242,250];
  let top=PAPER_TOP,bot=.63,rows=32,cols=46;
  for(let i=0;i<=rows;i++){
   let v=i/rows;if(v>pr)break;
@@ -219,7 +218,7 @@ function drawPaper(P,time){
    let z=Math.cos(theta)*rad*.30-.065;
    let fold=Math.abs(Math.cos(u*Math.PI*2));
    let rib=Math.cos((u+.5)*Math.PI*8)*.045;
-   let shade=clamp(.30+.34*(1-Math.abs(u)*.45)+.12*Math.sin(v*Math.PI)+fold*.12+rib);
+   let shade=clamp(.42+.34*(1-Math.abs(u)*.45)+.12*Math.sin(v*Math.PI)+fold*.12+rib);
    let col=isRibbon?mix(paperMid,ribbonCol,.55+shade*.3):mix(paperDark,paperMid,shade);
    let glyph;
    if(i===0){col=paperEdge;glyph='-'}
@@ -240,7 +239,7 @@ function drawPaper(P,time){
     let z=.09+.02*(1-v)+.02*Math.sin(u*Math.PI);
     if(x*side>.36)continue;
     let flapBorder=(j===0||j===12||i===20);
-    let shade=clamp(.32+.30*(1-v*.5)+.12*Math.sin(u*Math.PI));
+    let shade=clamp(.44+.30*(1-v*.5)+.12*Math.sin(u*Math.PI));
     let col=flapBorder?paperEdge:mix(paperDark,paperMid,shade);
     let g=flapBorder?(j===0?(side>0?'\\':'/'):(j===12?(side>0?'/':'\\'):'-')):(j%3===0?'+':(j%2===0?':':'.'));
     P.emit(x,y,z,g,rgb(col),.035,.014);
@@ -253,36 +252,51 @@ function drawPaper(P,time){
  }
 }
 
-function drawExtras(P,time){for(const s of sparks){let pulse=Math.max(0,Math.sin((time+s.p)*s.s));if(pulse>.55)P.emit(s.x,s.y,s.z,pulse>.9?'*':'.',`rgba(255,225,164,${pulse*.85})`,-.08)}for(const d of dew){let pulse=.25+.75*(.5+.5*Math.sin(time*2.2+d.p));if(time>1&&time<10)P.emit(d.x,d.y,d.z,'·',`rgba(210,239,255,${pulse*.8})`,-.09)}}
+function drawExtras(P,time){for(const s of sparks){let pulse=Math.max(0,Math.sin((time+s.p)*s.s));if(pulse>.55)P.emit(s.x,s.y,s.z,pulse>.9?'*':'.',`rgba(255,238,190,${pulse*.95})`,-.08)}for(const d of dew){let pulse=.25+.75*(.5+.5*Math.sin(time*2.2+d.p));if(time>1&&time<10)P.emit(d.x,d.y,d.z,'·',`rgba(225,248,255,${pulse*.9})`,-.09)}}
 
-function boostAudio(){
- let AC=window.AudioContext||window.webkitAudioContext;
- if(!AC||audioCtx)return;
+async function requestKeepAwake(){
  try{
-  audioCtx=new AC();
-  if(audioCtx.state==='suspended')audioCtx.resume();
-  mediaSource=audioCtx.createMediaElementSource(bgm);
-  gainNode=audioCtx.createGain();
-  gainNode.gain.value=1.8;
-  mediaSource.connect(gainNode);
-  gainNode.connect(audioCtx.destination);
+  if('wakeLock' in navigator&&navigator.wakeLock.request){
+   wakeLock=await navigator.wakeLock.request('screen');
+  }
  }catch(e){}
+}
+
+function startAudio(){
+ bgm.playbackRate=1.0;
+ bgm.defaultPlaybackRate=1.0;
+ bgm.preservesPitch=true;
+ bgm.muted=false;
+ bgm.volume=1.0;
+ let p=bgm.play();
+ if(p&&typeof p.catch==='function'){
+  p.catch(()=>{});
+ }
 }
 
 function activate(){
  if(started)return;
  started=true;
  overlay.classList.add('hidden');
- bgm.playbackRate=1.0;
- bgm.defaultPlaybackRate=1.0;
- bgm.preservesPitch=true;
- bgm.volume=1.0;
- boostAudio();
- let p=bgm.play();
- if(p&&typeof p.catch==='function'){
-  p.catch(()=>{bgm.load();bgm.play().catch(()=>{})});
- }
+ requestKeepAwake();
+ bgm.load();
+ startAudio();
 }
+
+bgm.addEventListener('canplaythrough',()=>{
+ if(started&&bgm.paused)startAudio();
+},{once:true});
+
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&started){
+  requestKeepAwake();
+  if(bgm.paused)startAudio();
+ }else if(document.hidden&&wakeLock){
+  wakeLock.release().catch(()=>{});
+  wakeLock=null;
+ }
+});
+
 overlay.addEventListener('pointerdown',activate,{once:true});
 
 let lastFrame=0;
@@ -292,7 +306,8 @@ function render(now){
  let dt=Math.min((now-last)/1000,.05);
  last=now;
  if(started)t+=dt;else t=0;
- if(started){ctx.fillStyle='rgba(2,3,6,.28)';ctx.fillRect(0,0,W,H)}else{ctx.fillStyle='#020306';ctx.fillRect(0,0,W,H)}
+ ctx.fillStyle='#020306';
+ ctx.fillRect(0,0,W,H);
  starsDraw(now);
  let P=projector(t);
  drawPaper(P,t);
@@ -305,6 +320,5 @@ function render(now){
  requestAnimationFrame(render);
 }
 requestAnimationFrame(render);
-addEventListener('pagehide',()=>{if(audioCtx)audioCtx.close().catch(()=>{})});
 })();
 </script></body></html>
